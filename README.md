@@ -70,11 +70,14 @@ pip install -r requirements.txt
 ### Cách 2: Chuẩn bị dữ liệu & huấn luyện trên máy local
 
 ```bash
-# 1. Tải & chuẩn hóa dataset đa nguồn
-python prepare_dataset.py --output-dir ./dataset --sources custom9,garbage12,realwaste --max-per-class 3000
+# 1. Tải & chuẩn hóa dataset đa nguồn (7 bộ dữ liệu Kaggle công khai)
+python prepare_dataset.py --output-dir ./dataset --max-per-class 3500
 
-# 2. Huấn luyện (mặc định ConvNeXt-Small, 2-stage, EMA, đánh giá TTA)
+# 2. Huấn luyện (mặc định ConvNeXt-Small, 2-stage, EMA, lưu best model ngay khi có kỷ lục, đánh giá TTA)
 python train_model.py --data-dir ./dataset --save-path waste_classifier.pth --output-dir ./outputs
+
+# Warm-start fine-tune ở độ phân giải cao hơn (ví dụ 288x288) từ model đã train
+python train_model.py --data-dir ./dataset --init-weights waste_classifier.pth --save-path waste_classifier_r2.pth --img-size 288 --warmup-epochs 0 --epochs 10 --lr 5e-5
 
 # Tiếp tục huấn luyện nếu bị gián đoạn
 python train_model.py --data-dir ./dataset --resume outputs/checkpoint_last.pth
@@ -126,6 +129,10 @@ Chi tiết tại [dataset/link.txt](dataset/link.txt):
 - `wasifmahmood01/custom-waste-classification-dataset` (9 lớp, ~11.5k ảnh)
 - `mostafaabla/garbage-classification` (12 lớp, ~15.5k ảnh)
 - `joebeachcapital/realwaste` (9 lớp rác thực tế, ~4.7k ảnh)
+- `alistairking/recyclable-and-household-waste-classification` (30 lớp rác gia dụng, ~15k ảnh)
+- `akshat103/e-waste-image-dataset` (10 lớp rác điện tử, ~3k ảnh)
+- `sumn2u/garbage-classification-v2` (10 lớp, ~20k ảnh — tự bỏ qua `standardized_256`/`standardized_384`)
+- `feyzazkefe/trashnet` (6 lớp chuẩn, ~2.5k ảnh)
 - Fallback: `omasteam/waste-garbage-management-dataset` (Hugging Face, ~19.7k ảnh)
 
 ---

@@ -26,17 +26,30 @@ KAGGLE_SOURCES: dict[str, str] = {
     "custom9": "wasifmahmood01/custom-waste-classification-dataset",
     "garbage12": "mostafaabla/garbage-classification",
     "realwaste": "joebeachcapital/realwaste",
+    "household30": "alistairking/recyclable-and-household-waste-classification",
+    "ewaste10": "akshat103/e-waste-image-dataset",
+    "garbage_v2": "sumn2u/garbage-classification-v2",
+    "trashnet": "feyzazkefe/trashnet",
 }
 
 HF_FALLBACK_SOURCE = ("hf_omasteam", "omasteam/waste-garbage-management-dataset")
 
-# Priority order when soft-capping training images per class.
+# Priority order when soft-capping training images per class (real-world & diverse first).
 SOURCE_PRIORITY: dict[str, int] = {
     "realwaste": 0,
-    "custom9": 1,
-    "garbage12": 2,
-    "hf_omasteam": 3,
+    "ewaste10": 1,
+    "household30": 2,
+    "custom9": 3,
+    "garbage12": 4,
+    "garbage_v2": 5,
+    "trashnet": 6,
+    "hf_omasteam": 7,
 }
+
+# Subfolders to skip (e.g., pre-resized duplicate copies inside garbage_v2).
+SKIP_DIRS: set[str] = {"__MACOSX", "standardized_256", "standardized_384"}
+# Nested wrapper folders used by datasets like household30 (class/default/*.png, class/real_world/*.png).
+NESTED_SPLIT_DIRS: set[str] = {"default", "real_world", "images"}
 
 
 def _sha256_file(path: Path) -> str:
@@ -119,10 +132,12 @@ def _collect_source_images(source_name: str, source_dir: Path) -> list[tuple[Pat
     """Recursively scan source_dir and return (image_path, canonical_class, source_name)."""
     items: list[tuple[Path, str, str]] = []
     for root, dirs, files in os.walk(source_dir):
-        # Skip hidden and macOS metadata folders
-        dirs[:] = [d for d in dirs if not d.startswith(".") and d != "__MACOSX"]
+        # Skip hidden, macOS metadata, and duplicate-resolution folders
+        dirs[:] = [d for d in dirs if not d.startswith(".") and d not in SKIP_DIRS]
         root_path = Path(root)
         canonical = normalize_raw_label(root_path.name)
+        if canonical is None and root_path.name.lower() in NESTED_SPLIT_DIRS:
+            canonical = normalize_raw_label(root_path.parent.name)
         if canonical is None:
             continue
         for fname in files:
@@ -353,8 +368,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--sources",
         type=str,
-        default="custom9,garbage12,realwaste",
-        help="Danh sách nguồn Kaggle cách nhau bởi dấu phẩy (custom9,garbage12,realwaste).",
+        default="custom9,garbage12,realwaste,household30,ewaste10,garbage_v2,trashnet",
+        help="Danh sách nguồn Kaggle cách nhau bởi dấu phẩy.",
     )
     parser.add_argument(
         "--local-dirs",
@@ -367,7 +382,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--max-per-class",
         type=int,
-        default=3000,
+        default=3500,
         help="Giới hạn mềm số ảnh train mỗi lớp (0 = không giới hạn).",
     )
     parser.add_argument("--max-image-size", type=int, default=512, help="Cạnh dài tối đa sau khi resize.")

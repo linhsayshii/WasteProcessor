@@ -356,6 +356,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--num-workers", type=int, default=min(4, os.cpu_count() or 2))
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--resume", type=str, default="")
+    parser.add_argument(
+        "--init-weights",
+        type=str,
+        default="",
+        help="Khởi tạo trọng số từ checkpoint đã train trước (warm-start fine-tune).",
+    )
     return parser.parse_args(argv)
 
 
@@ -395,10 +401,29 @@ def train_model(args: argparse.Namespace) -> dict:
     model = create_backbone(
         arch=args.arch,
         num_classes=num_classes,
-        pretrained=not args.no_pretrained,
+        pretrained=not args.no_pretrained and not (args.init_weights and Path(args.init_weights).exists()),
         drop_path_rate=0.2,
     )
     mean, std = resolve_data_config(model, args.img_size)
+
+    if args.init_weights and Path(args.init_weights).exists() and not (args.resume and Path(args.resume).exists()):
+        print(f"🔁 Warm-start trọng số từ {args.init_weights}...")
+        iw_ckpt = torch.load(args.init_weights, map_location="cpu", weights_only=False)
+        iw_state = iw_ckpt.get("model_state", iw_ckpt)
+        iw_classes = list(iw_ckpt.get("class_names", [])) if isinstance(iw_ckpt, dict) else []
+        if iw_classes and iw_classes == class_names:
+            model.load_state_dict(iw_state, strict=True)
+            print("   ✅ Khớp toàn bộ trọng số (bao gồm head phân loại).")
+        else:
+            model_dict = model.state_dict()
+            matched = {k: v for k, v in iw_state.items() if k in model_dict and model_dict[k].shape == v.shape}
+            model_dict.update(matched)
+            model.load_state_dict(model_dict)
+            print(f"   ✅ Đã nạp {len(matched)}/{len(model_dict)} tensor tương thích.")
+        if isinstance(iw_ckpt, dict):
+            mean = tuple(float(x) for x in iw_ckpt.get("mean", mean))
+            std = tuple(float(x) for x in iw_ckpt.get("std", std))
+
     model = model.to(device)
 
     train_tf, eval_tf = build_transforms(args.img_size, mean, std)
@@ -635,7 +660,43 @@ def train_model(args: argparse.Namespace) -> dict:
             best_val_f1 = val_f1
             best_val_acc = val_acc
             best_model_wts = copy.deepcopy({k: v.cpu() for k, v in chosen_state.items()})
-            print(f"   🌟 Kỷ lục mới! Val Macro F1={best_val_f1:.4f} | Val Acc={best_val_acc:.4f}")
+            # Save best inference checkpoint immediately so progress is never lost
+            torch.save(
+                {
+                    "model_state": best_model_wts,
+                    "class_names": class_names,
+                    "arch": str(args.arch),
+                    "backend": "timm",
+                    "img_size": int(args.img_size),
+                    "mean": list(mean),
+                    "std": list(std),
+                    "val_acc": float(max(0.0, best_val_acc)),
+                    "val_macro_f1": float(max(0.0, best_val_f1)),
+                    "trained_at": datetime.now(timezone.utc).isoformat(),
+                },
+                save_path,
+            )
+            print(f"   🌟 Kỷ lục mới! Val Macro F1={best_val_f1:.4f} | Val Acc={best_val_acc:.4f} (đã lưu {save_path})")
+
+        # Write live progress.json every epoch
+        progress_payload = {
+            "status": "running",
+            "arch": str(args.arch),
+            "img_size": int(args.img_size),
+            "epoch": epoch + 1,
+            "total_epochs": int(args.epochs),
+            "stage": current_stage,
+            "eval_source": eval_source,
+            "train_loss": round(train_loss, 5),
+            "val_acc": round(val_acc, 5),
+            "val_macro_f1": round(val_f1, 5),
+            "best_val_acc": round(max(0.0, best_val_acc), 5),
+            "best_val_macro_f1": round(max(0.0, best_val_f1), 5),
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }
+        (output_dir / "progress.json").write_text(
+            json.dumps(progress_payload, indent=2, ensure_ascii=False), encoding="utf-8"
+        )
 
         # Save resumable checkpoint every epoch
         torch.save(
@@ -726,6 +787,28 @@ def train_model(args: argparse.Namespace) -> dict:
         "classification_report_tta": report,
     }
     (output_dir / "metrics.json").write_text(json.dumps(metrics, indent=2, ensure_ascii=False), encoding="utf-8")
+    (output_dir / "progress.json").write_text(
+        json.dumps(
+            {
+                "status": "done",
+                "arch": str(args.arch),
+                "img_size": int(args.img_size),
+                "epoch": len(history),
+                "total_epochs": int(args.epochs),
+                "best_val_acc": float(max(0.0, best_val_acc)),
+                "best_val_macro_f1": float(max(0.0, best_val_f1)),
+                "test_acc": float(test_acc),
+                "test_macro_f1": float(test_f1),
+                "test_tta_acc": float(test_tta_acc),
+                "test_tta_macro_f1": float(test_tta_f1),
+                "elapsed_seconds": elapsed_sec,
+                "updated_at": trained_at,
+            },
+            indent=2,
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
 
     if history:
         plot_training_curves(history, output_dir / "training_curves.png")

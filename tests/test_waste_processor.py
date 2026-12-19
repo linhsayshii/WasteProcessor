@@ -58,6 +58,23 @@ def test_waste_taxonomy_and_expert():
         "clothes": "textile waste",
         "shoes": "textile waste",
         "Textile Trash": "textile waste",
+        # household30 & ewaste10 labels
+        "keyboard": "E-waste",
+        "microwave": "E-waste",
+        "mobile": "E-waste",
+        "mouse": "E-waste",
+        "PCB": "E-waste",
+        "printer": "E-waste",
+        "television": "E-waste",
+        "washing_machine": "E-waste",
+        "cardboard_boxes": "cardboard waste",
+        "styrofoam_cups": "general trash",
+        "glass_beverage_bottles": "glass waste",
+        "aluminum_soda_cans": "metal waste",
+        "coffee_grounds": "organic waste",
+        "eggshells": "organic waste",
+        "newspaper": "paper waste",
+        "plastic_water_bottles": "plastic waste",
     }
     for raw, expected in mappings.items():
         assert normalize_raw_label(raw) == expected, f"Failed mapping for {raw}"
@@ -99,6 +116,11 @@ def test_prepare_dataset_dedup_corrupt_and_split(tmp_path: Path):
     for i in range(5):
         _make_rgb_image(src_a / "biological" / f"b_{i}.jpg", (30, 100 + i * 25, 40), size=(120, 120))
 
+    # Nested household30-style default/ & real_world/ folders + skipped standardized_256 duplicate folder
+    _make_rgb_image(src_b / "coffee_grounds" / "default" / "cg1.png", (80, 50, 30), size=(90, 90))
+    _make_rgb_image(src_b / "coffee_grounds" / "real_world" / "cg2.png", (95, 60, 35), size=(90, 90))
+    _make_rgb_image(src_b / "standardized_256" / "plastic" / "skip_me.jpg", (200, 10, 10), size=(256, 256))
+
     summary = prepare_dataset(
         source_dirs={"src_a": src_a, "src_b": src_b},
         output_dir=out_dir,
@@ -112,7 +134,7 @@ def test_prepare_dataset_dedup_corrupt_and_split(tmp_path: Path):
 
     assert summary["duplicates_removed"] == 1
     assert summary["corrupt_skipped"] == 1
-    assert summary["total_images"] == 12  # 6 + 1 RGBA plastic + 5 organic
+    assert summary["total_images"] == 14  # 6 + 1 RGBA plastic + 5 organic + 2 nested coffee_grounds (skip standardized_256)
     assert summary["total_per_split"]["train"] > 0
     assert summary["total_per_split"]["val"] > 0
     assert summary["total_per_split"]["test"] > 0
@@ -172,9 +194,24 @@ def test_train_resume_and_inference_roundtrip(tmp_path: Path):
 
     assert model_path.exists()
     assert (out_dir / "metrics.json").exists()
+    assert (out_dir / "progress.json").exists()
     assert (out_dir / "training_curves.png").exists()
     assert (out_dir / "confusion_matrix.png").exists()
     assert (out_dir / "checkpoint_last.pth").exists()
+
+    # Test --init-weights warm-start for 1 epoch
+    r2_model_path = tmp_path / "waste_classifier_r2.pth"
+    r2_out_dir = tmp_path / "outputs_r2"
+    cmd_warm = cmd.copy()
+    cmd_warm[cmd_warm.index(str(model_path))] = str(r2_model_path)
+    cmd_warm[cmd_warm.index(str(out_dir))] = str(r2_out_dir)
+    cmd_warm[cmd_warm.index("2")] = "1"
+    cmd_warm[cmd_warm.index("1")] = "0"
+    cmd_warm.extend(["--init-weights", str(model_path)])
+    res_warm = subprocess.run(cmd_warm, capture_output=True, text=True, check=False)
+    assert res_warm.returncode == 0, f"Warm-start failed:\nSTDOUT:\n{res_warm.stdout}\nSTDERR:\n{res_warm.stderr}"
+    assert r2_model_path.exists()
+    assert json.loads((r2_out_dir / "progress.json").read_text(encoding="utf-8"))["status"] == "done"
 
     # Test --resume for 1 extra epoch
     cmd_resume = cmd.copy()
@@ -307,3 +344,7 @@ def test_colab_notebook_valid_nbformat_and_syntax():
     standalone_path = ROOT / "scripts" / "colab_train_standalone.py"
     assert standalone_path.exists()
     ast.parse(standalone_path.read_text(encoding="utf-8"), filename="colab_train_standalone.py")
+
+    r2_path = ROOT / "scripts" / "colab_train_r2.py"
+    assert r2_path.exists()
+    ast.parse(r2_path.read_text(encoding="utf-8"), filename="colab_train_r2.py")
