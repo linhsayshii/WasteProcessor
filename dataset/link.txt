@@ -1,1 +1,4 @@
 https://www.kaggle.com/datasets/wasifmahmood01/custom-waste-classification-dataset
+https://www.kaggle.com/datasets/mostafaabla/garbage-classification
+https://www.kaggle.com/datasets/joebeachcapital/realwaste
+https://huggingface.co/datasets/omasteam/waste-garbage-management-dataset

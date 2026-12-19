@@ -1,3 +1,22 @@
-dataset/test/*
-dataset/train/*
-waste_classifier.pth
+# Dataset & artifacts
+dataset/train/
+dataset/val/
+dataset/test/
+dataset/raw/
+dataset/dataset_summary.json
+
+# Model checkpoints & outputs
+*.pth
+*.pt
+*.onnx
+outputs/
+runs/
+
+# Python / env / IDE
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.DS_Store
+.ipynb_checkpoints/

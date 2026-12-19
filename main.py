@@ -1,142 +1,198 @@
-import gradio as gr
-from ai_processor import AIModel, WasteExpert
-import time
-from PIL import Image
-import numpy as np
+"""FastAPI server serving the bespoke WasteProcessor web application."""
+
+from __future__ import annotations
+
+import argparse
+import io
 import os
+from pathlib import Path
+import time
+from typing import Any
 
-# --- 1. KHỞI TẠO HỆ THỐNG (OOP) ---
-print("⏳ Đang khởi động hệ thống Green AI...")
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from PIL import Image, ImageOps
+import uvicorn
 
-# Kiểm tra xem file model có tồn tại không trước khi load
-model_filename = 'waste_classifier.pth' 
+from ai_processor import AIModel, WasteExpert
 
-if not os.path.exists(model_filename):
-    print(f"⚠️ CẢNH BÁO: Không tìm thấy file '{model_filename}'!")
-    print("👉 Bạn cần chạy file 'train_model.py' trước để tạo ra file này.")
-    # Tạo object rỗng để app không bị crash ngay lập tức, nhưng sẽ báo lỗi khi dùng
-    ai_bot = None
-else:
+WEB_DIR = Path(__file__).resolve().parent / "web"
+
+
+def _read_uploaded_rgb(raw_bytes: bytes) -> Image.Image:
     try:
-        ai_bot = AIModel(model_path=model_filename)
-        print("✅ Hệ thống AI đã sẵn sàng!")
-    except Exception as e:
-        print(f"❌ Lỗi khởi tạo AI: {e}")
-        ai_bot = None
+        with Image.open(io.BytesIO(raw_bytes)) as opened:
+            return ImageOps.exif_transpose(opened).convert("RGB").copy()
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Tệp ảnh không hợp lệ: {exc}") from exc
 
-expert = WasteExpert()
 
-# --- 2. HÀM XỬ LÝ LOGIC ---
+def create_app(
+    ai_bot: AIModel | None = None,
+    expert: WasteExpert | None = None,
+) -> FastAPI:
+    bot = ai_bot
+    waste_expert = expert or WasteExpert()
 
-def analyze_static(image):
-    """Xử lý ảnh tĩnh (Tab 1)"""
-    if ai_bot is None:
-        return "Lỗi Model", "...", "Chưa load được AI"
-        
-    if image is None:
-        return None, None, None
+    app = FastAPI(title="WasteProcessor API", version="2.0.0")
 
-    # B1: AI dự đoán
-    label_en, conf = ai_bot.predict(image)
-    
-    # B2: Lấy thông tin (Chỉ có name và type)
-    info = expert.consult(label_en)
+    if WEB_DIR.exists():
+        app.mount("/static", StaticFiles(directory=str(WEB_DIR)), name="static")
 
-    # B3: Trả về kết quả (3 giá trị tương ứng với 3 ô output bên dưới)
-    vn_name = info['name'].upper()
-    accuracy = f"Độ chính xác: {conf:.1%}"
-    waste_type = info['type']
-    
-    return vn_name, accuracy, waste_type
+    @app.get("/")
+    async def index() -> FileResponse:
+        index_path = WEB_DIR / "index.html"
+        if not index_path.exists():
+            raise HTTPException(status_code=404, detail="Không tìm thấy giao diện web/index.html")
+        return FileResponse(str(index_path))
 
-def analyze_stream(image):
-    """Xử lý Webcam Live (Tab 2)"""
-    if ai_bot is None:
-        return "Lỗi Model", "..."
+    @app.get("/api/status")
+    async def api_status() -> dict[str, Any]:
+        loaded = bool(bot is not None and bot.loaded)
+        metadata = dict(bot.metadata) if bot is not None else {"loaded": False, "device": "cpu"}
+        classes = list(bot.class_names) if loaded and bot is not None else []
+        return {
+            "loaded": loaded,
+            "metadata": metadata,
+            "classes": classes,
+            "guide": waste_expert.all_entries(),
+        }
 
-    if image is None:
-        return "Đang chờ camera...", "..."
+    @app.post("/api/predict")
+    async def api_predict(
+        file: UploadFile = File(...),
+        use_tta: bool = Form(True),
+    ) -> dict[str, Any]:
+        if bot is None or not bot.loaded:
+            raise HTTPException(
+                status_code=503,
+                detail="Chưa tải được mô hình AI (waste_classifier.pth).",
+            )
+        raw = await file.read()
+        rgb = _read_uploaded_rgb(raw)
 
-    # Chuyển đổi ảnh từ Webcam (Numpy -> PIL)
-    if isinstance(image, np.ndarray):
-        image = Image.fromarray(image)
+        t0 = time.perf_counter()
+        probs = bot.predict_probs(rgb, use_tta=bool(use_tta))
+        elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 1)
 
-    # B1: AI dự đoán
-    label_en, conf = ai_bot.predict(image)
-    
-    # Chống nhấp nháy khi độ tin cậy thấp
-    if conf < 0.5:
-        return "🔍 Đang tìm...", "..."
+        if not probs:
+            raise HTTPException(status_code=500, detail="Không thể suy luận trên ảnh này.")
 
-    # B2: Lấy thông tin
-    info = expert.consult(label_en)
+        ranked = sorted(probs.items(), key=lambda kv: kv[1], reverse=True)
+        top_label, top_conf = ranked[0]
+        guidance = waste_expert.consult(top_label)
 
-    # B3: Trả về kết quả (2 giá trị)
-    # Gộp tên và độ tin cậy vào 1 dòng cho gọn
-    display_name = f"{info['name']} ({conf:.0%})"
-    waste_type = info['type']
-    
-    return display_name, waste_type
+        top_k = []
+        for lbl, p in ranked[:5]:
+            info = waste_expert.consult(lbl)
+            top_k.append(
+                {
+                    "label_en": lbl,
+                    "name": info["name"],
+                    "type": info["type"],
+                    "group_key": info["group_key"],
+                    "confidence": float(p),
+                }
+            )
 
-# --- 3. GIAO DIỆN (UI) ---
+        return {
+            "loaded": True,
+            "prediction": {"label_en": top_label, "confidence": float(top_conf)},
+            "guidance": guidance,
+            "top_k": top_k,
+            "probs": {k: float(v) for k, v in probs.items()},
+            "inference_ms": elapsed_ms,
+            "use_tta": bool(use_tta),
+            "device": str(bot.device),
+        }
 
-custom_css = """
-.header {text-align: center; color: #2e7d32; margin-bottom: 10px;}
-.result-box {
-    background-color: #e8f5e9; 
-    border-radius: 8px; 
-    padding: 10px; 
-    font-weight: bold; 
-    text-align: center;
-    font-size: 20px;
-    color: #1b5e20;
-}
-.type-box {
-    background-color: #fff3e0;
-    border-radius: 8px;
-    padding: 10px;
-    text-align: center;
-    font-size: 18px;
-    font-weight: bold;
-    color: #e65100;
-}
-"""
+    @app.post("/api/predict-batch")
+    async def api_predict_batch(
+        files: list[UploadFile] = File(...),
+        use_tta: bool = Form(True),
+    ) -> dict[str, Any]:
+        if bot is None or not bot.loaded:
+            raise HTTPException(
+                status_code=503,
+                detail="Chưa tải được mô hình AI (waste_classifier.pth).",
+            )
+        items: list[dict[str, Any]] = []
+        recyclable = 0
+        hazardous = 0
+        organic = 0
 
-with gr.Blocks(css=custom_css, title="WASTE CLASSIFIER") as demo:
-    
-    gr.Markdown("# 🌿 PHÂN LOẠI RÁC THÔNG MINH", elem_classes="header")
-    
-    with gr.Tabs():
-        # === TAB 1: ẢNH TĨNH ===
-        with gr.TabItem("📸 Phân Tích Ảnh"):
-            with gr.Row():
-                with gr.Column():
-                    input_static = gr.Image(label="Ảnh đầu vào", sources=["upload", "webcam"], type="pil", height=300)
-                    btn_analyze = gr.Button("🔍 KIỂM TRA", variant="primary")
-                
-                with gr.Column():
-                    # Chỉ còn 3 ô output: Tên, Độ chính xác, Loại rác
-                    out_name = gr.Textbox(label="Vật thể phát hiện", elem_classes="result-box")
-                    out_acc = gr.Label(label="Độ chính xác AI")
-                    out_type = gr.Textbox(label="Phân loại rác", elem_classes="type-box")
-            
-            # Kết nối hàm xử lý
-            btn_analyze.click(analyze_static, [input_static], [out_name, out_acc, out_type])
+        for uf in files:
+            fname = Path(uf.filename or "image.jpg").name
+            try:
+                raw = await uf.read()
+                rgb = _read_uploaded_rgb(raw)
+                label_en, conf = bot.predict(rgb, use_tta=bool(use_tta))
+                info = waste_expert.consult(label_en)
+                if info["group_key"] == "recyclable":
+                    recyclable += 1
+                elif info["group_key"] in ("hazardous", "ewaste"):
+                    hazardous += 1
+                elif info["group_key"] == "organic":
+                    organic += 1
+                items.append(
+                    {
+                        "filename": fname,
+                        "label_en": label_en,
+                        "name": info["name"],
+                        "type": info["type"],
+                        "group_key": info["group_key"],
+                        "confidence": float(conf),
+                        "bin_color": info["bin_color"],
+                    }
+                )
+            except Exception as exc:
+                items.append(
+                    {
+                        "filename": fname,
+                        "label_en": "error",
+                        "name": "Lỗi đọc ảnh",
+                        "type": "N/A",
+                        "group_key": "unknown",
+                        "confidence": 0.0,
+                        "bin_color": str(getattr(exc, "detail", exc)),
+                    }
+                )
 
-        # === TAB 2: WEBCAM LIVE ===
-        with gr.TabItem("🎥 Quét Live"):
-            with gr.Row():
-                with gr.Column():
-                    input_stream = gr.Image(label="Webcam", sources=["webcam"], streaming=True, type="numpy", height=400)
-                
-                with gr.Column():
-                    # Output rút gọn cho Live
-                    live_name = gr.Textbox(label="Vật thể", elem_classes="result-box")
-                    live_type = gr.Textbox(label="Phân loại", elem_classes="type-box")
+        return {
+            "summary": {
+                "total": len(items),
+                "recyclable": recyclable,
+                "hazardous": hazardous,
+                "organic": organic,
+            },
+            "items": items,
+        }
 
-            # Kết nối hàm xử lý (Thay đổi liên tục)
-            input_stream.change(analyze_stream, [input_stream], [live_name, live_type], show_progress=False)
+    return app
 
-# --- 4. CHẠY APP ---
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Chạy ứng dụng web WasteProcessor (FastAPI).")
+    parser.add_argument(
+        "--model",
+        type=str,
+        default=os.environ.get("WASTE_MODEL_PATH", "waste_classifier.pth"),
+        help="Đường dẫn tới file model .pth",
+    )
+    parser.add_argument("--server-name", type=str, default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=7860)
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
+    print("Đang khởi động WasteProcessor Web UI...")
+    ai_bot = AIModel(model_path=args.model)
+    app = create_app(ai_bot=ai_bot, expert=WasteExpert())
+    uvicorn.run(app, host=args.server_name, port=args.port)
+    return 0
+
+
 if __name__ == "__main__":
-    demo.launch(share=False)
+    raise SystemExit(main())

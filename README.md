@@ -1,91 +1,132 @@
-# WasteProcessor - Hệ Thống Phân Loại Rác Thải Thông Minh ♻️
+# WasteProcessor v2 — Hệ Thống Phân Loại Rác Thải Thông Minh ♻️
 
-Dự án ứng dụng Trí tuệ nhân tạo (AI/Deep Learning) để tự động nhận diện và phân loại rác thải qua hình ảnh. Hệ thống giúp người dùng dễ dàng xác định loại rác (Tái chế, Nguy hại, Hữu cơ, v.v.) để xử lý đúng cách, góp phần bảo vệ môi trường.
+Ứng dụng Trí tuệ nhân tạo (Deep Learning) nhận diện và phân loại **12 nhóm rác thải** qua hình ảnh tĩnh, webcam trực tiếp và phân tích hàng loạt. Hệ thống đưa ra hướng dẫn phân loại, màu thùng rác khuyến nghị và mẹo bảo vệ môi trường bằng tiếng Việt.
 
-## ✨ Tính Năng Nổi Bật
+---
 
-*   **🧠 Nhận diện đa chủng loại**: Hỗ trợ phân loại 9 nhóm rác thải phổ biến:
-    *   Pin / Ắc quy (Rác nguy hại)
-    *   Rác điện tử (E-waste)
-    *   Thủy tinh, Kim loại, Giấy, Nhựa (Rác tái chế)
-    *   Bóng đèn (Rác nguy hại)
-    *   Rác hữu cơ
-    *   Phụ tùng ô tô/xe máy
-*   **💡 Tư vấn thông minh**: Không chỉ định danh, hệ thống còn cung cấp thông tin loại rác (Vd: Đây là rác tái chế hay rác nguy hại) bằng tiếng Việt.
-*   **🖥️ Giao diện trực quan**: Tích hợp giao diện Web (Gradio) dễ sử dụng với 2 chế độ:
-    1.  **Phân tích ảnh tĩnh**: Tải ảnh lên từ máy tính.
-    2.  **Webcam trực tiếp**: Nhận diện rác theo thời gian thực (Real-time).
-*   **🚀 Tối ưu hóa phần cứng**: Tự động sử dụng GPU (Metal/MPS trên MacOS hoặc CUDA trên Windows) để tăng tốc độ xử lý.
+## ✨ Điểm Mới & Tính Năng Nổi Bật
 
-## 🛠 Yêu Cầu Cài Đặt
+- **🧠 Độ chính xác cao với `ConvNeXt-Small` (`timm`, pretrained ImageNet-22k)**:
+  - Huấn luyện **2 giai đoạn (2-stage)**: Warmup đóng băng backbone → Fine-tune toàn bộ mạng với **Differential Learning Rate** + `CosineAnnealingLR`.
+  - Chống overfitting & mất cân bằng lớp: `WeightedRandomSampler`, `TrivialAugmentWide`, `MixUp / CutMix`, `Label Smoothing`, `RandomErasing`, `ModelEmaV2` (EMA) và **AMP FP16** trên CUDA.
+  - Suy luận **TTA 3 góc nhìn** (gốc, lật ngang, crop chặt 88%) và tương thích ngược với checkpoint ResNet50 / ResNet18 cũ.
+- **📦 Pipeline dữ liệu đa nguồn (`prepare_dataset.py`)**:
+  - Tự động tải, hợp nhất 3 dataset công khai (`custom9`, `garbage12`, `realwaste`, kèm fallback Hugging Face `omasteam/waste-garbage-management-dataset`).
+  - Lọc trùng lặp bằng **SHA-256** (chống rò rỉ train/val/test), bỏ qua ảnh hỏng, chuẩn hóa EXIF → RGB JPEG, chia stratified `train/val/test`.
+- **🖥️ Giao diện Web FastAPI + HTML/CSS/JS thiết kế riêng (`main.py`, `web/`)**:
+  - Phong cách **Botanical Sorting Studio** (sáng, mặc định) kèm nút chuyển sang **Dark Tech Slate** (tối), tối ưu độ tương phản WCAG AA+, dùng bộ icon SVG đơn sắc và font `Plus Jakarta Sans` + `JetBrains Mono` (`tabular-nums`).
+  1. **Phân tích ảnh**: Kéo thả / chọn tệp / dán từ clipboard (`Ctrl/Cmd + V`), bật/tắt TTA 3x, thẻ kết quả màu vật liệu, độ trễ suy luận, cảnh báo tin cậy thấp và biểu đồ xác suất **Top 5**.
+  2. **Quét camera**: Quét webcam trực tiếp bằng `getUserMedia`, làm mượt xác suất **EMA theo thời gian**, tự tạm dừng khi chuyển tab và **nhật ký phiên quét**.
+  3. **Hàng loạt**: Phân loại nhiều ảnh cùng lúc, hiển thị 4 thẻ KPI tổng hợp, ảnh thu nhỏ, bảng chi tiết và nút **Xuất CSV**.
+  4. **Cẩm nang**: Tìm kiếm tức thời, lọc theo nhóm rác, lưới 12 loại rác và bảng thông số mô hình đang chạy.
+- **🚀 Sẵn sàng huấn luyện trên GPU Google Colab**:
+  - Notebook tự chứa hoàn toàn tại [notebooks/train_waste_colab.ipynb](notebooks/train_waste_colab.ipynb) — chỉ cần upload lên Colab, chọn **T4 GPU** và chạy **Run all**.
 
-Đảm bảo bạn đã cài đặt **Python 3.8+**.
+---
 
-Các thư viện cần thiết:
-*   `torch`, `torchvision`: Framework Deep Learning.
-*   `gradio`: Xây dựng giao diện web.
-*   `pillow`, `numpy`: Xử lý ảnh.
-*   `tqdm`: Hiển thị thanh tiến trình khi train.
+## 🏷️ 12 Nhóm Rác Thải Hỗ Trợ
 
-Cài đặt nhanh bằng lệnh:
+| Nhãn tiếng Anh | Tên tiếng Việt | Nhóm rác | Thùng rác / Điểm thu gom khuyến nghị |
+| :--- | :--- | :--- | :--- |
+| `E-waste` | Rác thải Điện tử | Rác Điện Tử | Điểm thu gom rác điện tử (Màu Tím / Chuyên dụng) |
+| `automobile wastes` | Phụ tùng Ô tô / Xe máy | Rác Công Nghiệp | Điểm thu gom chuyên dụng / Gara (Màu Xám đậm) |
+| `battery waste` | Pin / Ắc quy cũ | Rác Nguy Hại | Thùng rác nguy hại (Màu Đỏ / Điểm thu gom pin) |
+| `cardboard waste` | Bìa Carton | Rác Tái Chế | Thùng rác tái chế (Màu Xanh dương) |
+| `general trash` | Rác sinh hoạt thông thường | Rác Không Tái Chế | Thùng rác còn lại (Màu Xám / Cam) |
+| `glass waste` | Thủy tinh (Chai / Lọ) | Rác Tái Chế | Thùng rác tái chế (Màu Xanh dương) |
+| `light bulbs` | Bóng đèn hỏng / vỡ | Rác Nguy Hại | Thùng rác nguy hại (Màu Đỏ / Điểm thu gom chuyên dụng) |
+| `metal waste` | Kim loại (Vỏ lon / Sắt thép) | Rác Tái Chế | Thùng rác tái chế (Màu Xanh dương) |
+| `organic waste` | Rác Hữu cơ (Thức ăn / Thực vật) | Rác Hữu Cơ | Thùng rác hữu cơ (Màu Xanh lá) |
+| `paper waste` | Giấy vụn / Báo / Tài liệu | Rác Tái Chế | Thùng rác tái chế (Màu Xanh dương) |
+| `plastic waste` | Nhựa (Chai / Lọ / Túi) | Rác Tái Chế | Thùng rác tái chế (Màu Xanh dương) |
+| `textile waste` | Vải / Quần áo / Giày dép | Rác Vải & Tái Sử Dụng | Điểm thu gom quần áo cũ / Thùng tái sử dụng |
+
+---
+
+## 🛠️ Cài Đặt Môi Trường Local
+
+Khuyến nghị **Python 3.10–3.12** (để có đầy đủ wheel PyTorch/timm).
 
 ```bash
-pip install torch torchvision torchaudio gradio tqdm pillow numpy
+# Tạo môi trường ảo (dùng uv hoặc venv)
+uv venv --python 3.11 .venv
+source .venv/bin/activate
+
+# Cài đặt thư viện
+pip install -r requirements.txt
 ```
 
-## 📂 Cấu Trúc Thư Mục Dữ Liệu
-
-Để hệ thống hoạt động hoặc huấn luyện lại, cấu trúc thư mục `dataset/` cần được tổ chức như sau (đúng tên thư mục tiếng Anh):
-
-```text
-WasteProcessor/
-├── dataset/
-│   ├── train/                  # Dữ liệu để học
-│   │   ├── automobile wastes/
-│   │   ├── battery waste/
-│   │   ├── E-waste/
-│   │   ├── glass waste/
-│   │   ├── light bulbs/
-│   │   ├── metal waste/
-│   │   ├── organic waste/
-│   │   ├── paper waste/
-│   │   ├── plastic waste/
-│   ├── test/                   # Dữ liệu để kiểm thử
-│   │   ├── ... (Tương tự như train)
-```
+---
 
 ## 🚀 Hướng Dẫn Sử Dụng
 
-### 1. Huấn luyện mô hình (Training)
-Nếu bạn chưa có file model `waste_classifier.pth` hoặc muốn train lại với dữ liệu mới:
+### Cách 1 (Khuyến nghị): Huấn luyện trên GPU Google Colab
+1. Mở [Google Colab](https://colab.research.google.com/) và đăng nhập tài khoản Google.
+2. Upload file `notebooks/train_waste_colab.ipynb`.
+3. Vào **Runtime → Change runtime type → T4 GPU → Save**.
+4. Nhấn **Runtime → Run all** (notebook tự động tải dữ liệu, huấn luyện `ConvNeXt-Small`, vẽ biểu đồ đánh giá và tải về file `waste_classifier.pth`).
+5. Chép `waste_classifier.pth` vào thư mục gốc dự án rồi chạy `python main.py`.
+
+### Cách 2: Chuẩn bị dữ liệu & huấn luyện trên máy local
 
 ```bash
-python train_model.py
-```
-*   Quá trình train sẽ tự động lưu model tốt nhất vào file `waste_classifier.pth`.
-*   Hỗ trợ Resume (chạy lại) và thanh tiến trình trực quan.
+# 1. Tải & chuẩn hóa dataset đa nguồn
+python prepare_dataset.py --output-dir ./dataset --sources custom9,garbage12,realwaste --max-per-class 3000
 
-### 2. Chạy ứng dụng (Inference)
-Sau khi có model, khởi động ứng dụng web:
+# 2. Huấn luyện (mặc định ConvNeXt-Small, 2-stage, EMA, đánh giá TTA)
+python train_model.py --data-dir ./dataset --save-path waste_classifier.pth --output-dir ./outputs
+
+# Tiếp tục huấn luyện nếu bị gián đoạn
+python train_model.py --data-dir ./dataset --resume outputs/checkpoint_last.pth
+```
+
+### 3. Chạy ứng dụng Web (Inference)
 
 ```bash
-python main.py
+python main.py --model waste_classifier.pth --port 7860
 ```
-*   Truy cập vào đường dẫn local (thường là `http://127.0.0.1:7860`) trên trình duyệt.
-*   Chọn tab **"Phân Tích Ảnh"** hoặc **"Camera Trực Tiếp"** để trải nghiệm.
 
-## 🧩 Thành Phần Mã Nguồn
-
-*   **`ai_processor.py`**:
-    *   `AIModel`: Class quản lý việc load model ResNet18 và dự đoán ảnh.
-    *   `WasteExpert`: "Chuyên gia" ánh xạ kết quả từ AI sang thông tin rác tiếng Việt.
-*   **`train_model.py`**: Script huấn luyện, sử dụng Transfer Learning từ ResNet18.
-*   **`main.py`**: Mã nguồn giao diện chính, kết nối AI với giao diện Gradio.
-*   **`requirements.txt`**: Danh sách thư viện phụ thuộc.
-
-## 📝 Ghi Chú
-*   Mô hình sử dụng **ResNet18** (Pre-trained) nên có độ chính xác khá tốt ngay cả với dữ liệu vừa phải.
-*   Nếu không có GPU, hệ thống vẫn chạy được trên CPU (sẽ chậm hơn một chút khi train).
+Mở trình duyệt tại `http://127.0.0.1:7860`. Các tùy chọn khác:
+- `--model`: Đường dẫn file model `.pth` (hoặc đặt biến môi trường `WASTE_MODEL_PATH`).
+- `--server-name`: Địa chỉ lắng nghe (mặc định `127.0.0.1`).
+- `--port`: Cổng web (mặc định `7860`).
 
 ---
-*Dự án Green AI - Vì một môi trường xanh sạch đẹp! 🌿*
+
+## 📂 Cấu Trúc Mã Nguồn
+
+```text
+WasteProcessor/
+├── waste_taxonomy.py              # 12 nhãn chuẩn, mapping đa nguồn & tri thức tiếng Việt (WasteExpert)
+├── prepare_dataset.py             # Tải, gộp, lọc trùng SHA-256, chuẩn hóa RGB JPEG & chia train/val/test
+├── train_model.py                 # Trainer 2 giai đoạn với timm, WeightedSampler, MixUp/CutMix, EMA & TTA
+├── ai_processor.py                # Engine suy luận (AIModel + TTA 3 góc nhìn + hỗ trợ checkpoint cũ)
+├── main.py                        # FastAPI server + REST API (/api/status, /api/predict, /api/predict-batch)
+├── web/
+│   ├── index.html                 # Giao diện 4 chế độ (Phân tích ảnh, Quét camera, Hàng loạt, Cẩm nang)
+│   ├── styles.css                 # Hệ thống màu Botanical Light & Dark Tech Slate, responsive
+│   └── app.js                     # Logic drag-drop, clipboard paste, camera EMA, lọc cẩm nang, xuất CSV
+├── scripts/
+│   └── colab_train_standalone.py  # Script huấn luyện tự chứa chạy trực tiếp trong 1 cell Colab
+├── notebooks/
+│   └── train_waste_colab.ipynb    # Notebook tự chứa huấn luyện trên GPU T4 Google Colab
+├── dataset/
+│   └── link.txt                   # Link các bộ dữ liệu gốc (Kaggle & Hugging Face)
+├── tests/
+│   └── test_waste_processor.py    # Bộ test tự động kiểm tra toàn bộ pipeline & API
+├── requirements.txt               # Danh sách thư viện phụ thuộc
+└── LICENSE                        # MIT License
+```
+
+---
+
+## 📝 Nguồn Dữ Liệu
+
+Chi tiết tại [dataset/link.txt](dataset/link.txt):
+- `wasifmahmood01/custom-waste-classification-dataset` (9 lớp, ~11.5k ảnh)
+- `mostafaabla/garbage-classification` (12 lớp, ~15.5k ảnh)
+- `joebeachcapital/realwaste` (9 lớp rác thực tế, ~4.7k ảnh)
+- Fallback: `omasteam/waste-garbage-management-dataset` (Hugging Face, ~19.7k ảnh)
+
+---
+*Dự án Green AI — Vì một môi trường xanh sạch đẹp! 🌿*

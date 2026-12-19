@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WasteProcessor — Phân Loại Rác AI</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#analyze" data-nav="analyze" aria-label="WasteProcessor trang chủ">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M7 19H4.815a1.83 1.83 0 0 1-1.57-.881 1.785 1.785 0 0 1-.004-1.784L7.196 9.5" />
+            <path d="M11 19h8.2a1.8 1.8 0 0 0 1.55-2.7L16.9 9.5" />
+            <path d="m14 4.5-2-3-2 3" />
+            <path d="M12 1.5V9" />
+            <path d="m9 19 2 2-2 2" />
+          </svg>
+        </span>
+        <span class="brand-text">WasteProcessor</span>
+      </a>
+
+      <nav class="nav-tabs" role="tablist" aria-label="Điều hướng chính">
+        <button class="nav-tab is-active" role="tab" aria-selected="true" aria-controls="view-analyze" data-tab="analyze" type="button">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
+            <circle cx="9" cy="9" r="2" />
+            <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
+          </svg>
+          <span>Phân tích ảnh</span>
+        </button>
+        <button class="nav-tab" role="tab" aria-selected="false" aria-controls="view-live" data-tab="live" type="button">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m22 8-6 4 6 4V8Z" />
+            <rect width="14" height="12" x="2" y="6" rx="2" ry="2" />
+          </svg>
+          <span>Quét camera</span>
+        </button>
+        <button class="nav-tab" role="tab" aria-selected="false" aria-controls="view-batch" data-tab="batch" type="button">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z" />
+            <path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65" />
+            <path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65" />
+          </svg>
+          <span>Hàng loạt</span>
+        </button>
+        <button class="nav-tab" role="tab" aria-selected="false" aria-controls="view-guide" data-tab="guide" type="button">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+          </svg>
+          <span>Cẩm nang</span>
+        </button>
+      </nav>
+
+      <div class="topbar-actions">
+        <div id="status-pill" class="status-pill is-loading" title="Trạng thái mô hình AI">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="status-pill-text">Đang tải...</span>
+        </div>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Chuyển đổi giao diện sáng / tối" title="Chuyển sáng / tối">
+          <svg id="theme-icon-moon" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+          </svg>
+          <svg id="theme-icon-sun" class="icon hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="model-banner" class="notice-banner hidden" role="status">
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+        <path d="M12 9v4M12 17h.01" />
+      </svg>
+      <span>Chưa tìm thấy trọng số <code>waste_classifier.pth</code>. Huấn luyện trên Google Colab hoặc chạy <code>python train_model.py</code> để kích hoạt nhận diện AI.</span>
+      <button type="button" class="btn-link" data-jump="guide">Xem chi tiết</button>
+    </div>
+
+    <!-- VIEW 1: PHOTO ANALYSIS -->
+    <section id="view-analyze" class="view is-active" role="tabpanel" aria-labelledby="tab-analyze">
+      <div class="section-head">
+        <div>
+          <h1 class="page-title">Phân tích hình ảnh rác thải</h1>
+          <p class="page-desc">Tải ảnh, kéo thả hoặc dán từ clipboard (Ctrl/Cmd + V) để xác định loại rác và thùng thu gom phù hợp.</p>
+        </div>
+      </div>
+
+      <div class="workspace-grid">
+        <div class="panel panel-input">
+          <input id="file-input" type="file" accept="image/*" hidden />
+
+          <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Chọn hoặc kéo thả ảnh rác cần phân tích">
+            <div id="dropzone-empty" class="dropzone-empty">
+              <div class="dropzone-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="17 8 12 3 7 8" />
+                  <line x1="12" x2="12" y1="3" y2="15" />
+                </svg>
+              </div>
+              <p class="dropzone-title">Kéo thả ảnh vào đây hoặc nhấn để chọn</p>
+              <p class="dropzone-sub">Hỗ trợ JPG, PNG, WEBP. Có thể dán ảnh trực tiếp bằng Ctrl/Cmd + V.</p>
+            </div>
+
+            <div id="dropzone-preview" class="dropzone-preview hidden">
+              <img id="preview-img" src="" alt="Ảnh rác đã chọn" />
+            </div>
+          </div>
+
+          <div id="file-meta" class="file-meta hidden">
+            <div class="file-meta-info">
+              <span id="file-name" class="file-name mono">—</span>
+              <span id="file-dims" class="file-dims mono">—</span>
+            </div>
+            <div class="file-meta-actions">
+              <button id="btn-replace" class="btn btn-ghost btn-sm" type="button">Thay ảnh</button>
+              <button id="btn-clear" class="btn btn-ghost btn-sm" type="button">Xóa</button>
+            </div>
+          </div>
+
+          <div class="controls-bar">
+            <label class="switch-label" for="chk-tta-static">
+              <input id="chk-tta-static" type="checkbox" checked />
+              <span class="switch-track" aria-hidden="true"></span>
+              <span class="switch-text">Đa góc nhìn (TTA 3x)</span>
+            </label>
+
+            <button id="btn-analyze" class="btn btn-primary" type="button" disabled>
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8" />
+                <path d="m21 21-4.3-4.3" />
+              </svg>
+              <span>Phân tích ảnh</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="panel panel-output">
+          <div id="analyze-empty" class="empty-state">
+            <h2 class="empty-title">Sẵn sàng nhận diện 12 nhóm rác</h2>
+            <p class="empty-desc">Kết quả phân tích hiển thị nhóm vật liệu, độ tin cậy Top-5, màu thùng rác và hướng dẫn xử lý thực tế.</p>
+            <div class="cue-list">
+              <div class="cue-item">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
+                  <circle cx="12" cy="13" r="3" />
+                </svg>
+                <span>Chụp rõ vật thể trên nền đơn giản</span>
+              </div>
+              <div class="cue-item">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10" />
+                </svg>
+                <span>Tự động cảnh báo pin, bóng đèn &amp; rác điện tử</span>
+              </div>
+              <div class="cue-item">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 3v18h18" />
+                  <path d="m19 9-5 5-4-4-3 3" />
+                </svg>
+                <span>Kiểm chứng bằng xác suất Top-5 chi tiết</span>
+              </div>
+            </div>
+          </div>
+
+          <div id="analyze-loading" class="loading-state hidden" role="status">
+            <div class="spinner" aria-hidden="true"></div>
+            <p>Đang chạy suy luận mô hình...</p>
+          </div>
+
+          <div id="analyze-error" class="error-state hidden" role="alert">
+            <p id="analyze-error-text"></p>
+          </div>
+
+          <div id="analyze-result" class="result-view hidden"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 2: LIVE CAMERA -->
+    <section id="view-live" class="view" role="tabpanel" aria-labelledby="tab-live">
+      <div class="section-head">
+        <div>
+          <h1 class="page-title">Quét trực tiếp qua camera</h1>
+          <p class="page-desc">Tự động làm mượt xác suất EMA theo thời gian để hạn chế nhấp nháy. Tự tạm dừng khi chuyển tab.</p>
+        </div>
+      </div>
+
+      <div class="workspace-grid">
+        <div class="panel panel-input">
+          <div class="video-frame">
+            <video id="live-video" autoplay playsinline muted></video>
+            <canvas id="live-canvas" hidden></canvas>
+            <div id="live-placeholder" class="video-placeholder">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m22 8-6 4 6 4V8Z" />
+                <rect width="14" height="12" x="2" y="6" rx="2" ry="2" />
+              </svg>
+              <p>Camera đang tắt</p>
+            </div>
+            <div id="live-overlay-badge" class="video-badge mono hidden">Chờ khung hình</div>
+          </div>
+
+          <div class="live-controls">
+            <div class="btn-row">
+              <button id="btn-live-toggle" class="btn btn-primary" type="button">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polygon points="5 3 19 12 5 21 5 3" />
+                </svg>
+                <span>Bật camera</span>
+              </button>
+              <button id="btn-live-reset" class="btn btn-ghost" type="button">Đặt lại phiên</button>
+            </div>
+
+            <div class="slider-group">
+              <div class="slider-head">
+                <label for="live-threshold">Ngưỡng tin cậy tối thiểu</label>
+                <span id="live-threshold-val" class="mono">55%</span>
+              </div>
+              <input id="live-threshold" type="range" min="30" max="90" step="5" value="55" />
+            </div>
+          </div>
+        </div>
+
+        <div class="panel panel-output">
+          <div id="live-result" class="empty-state">
+            <h2 class="empty-title">Chưa có khung hình</h2>
+            <p class="empty-desc">Nhấn <strong>Bật camera</strong> để bắt đầu nhận diện theo thời gian thực.</p>
+          </div>
+
+          <div class="session-box">
+            <div class="session-head">
+              <h3 class="sub-title">Nhật ký phiên quét</h3>
+              <span id="live-total" class="mono count-chip">0 lượt</span>
+            </div>
+            <div id="live-log" class="session-log">
+              <span class="muted-text">Chưa ghi nhận vật thể ổn định nào.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: BATCH PROCESSING -->
+    <section id="view-batch" class="view" role="tabpanel" aria-labelledby="tab-batch">
+      <div class="section-head">
+        <div>
+          <h1 class="page-title">Phân tích hàng loạt</h1>
+          <p class="page-desc">Phân loại nhiều hình ảnh cùng lúc, đối chiếu tổng hợp và xuất báo cáo CSV.</p>
+        </div>
+        <button id="btn-export-csv" class="btn btn-ghost hidden" type="button">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" x2="12" y1="15" y2="3" />
+          </svg>
+          <span>Xuất CSV</span>
+        </button>
+      </div>
+
+      <div class="panel batch-controls-panel">
+        <input id="batch-input" type="file" accept="image/*" multiple hidden />
+        <div id="batch-dropzone" class="dropzone dropzone-compact" tabindex="0" role="button" aria-label="Chọn nhiều ảnh rác">
+          <div class="dropzone-empty-inline">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="17 8 12 3 7 8" />
+              <line x1="12" x2="12" y1="3" y2="15" />
+            </svg>
+            <span id="batch-selection-text">Chọn hoặc kéo thả nhiều ảnh rác vào đây</span>
+          </div>
+        </div>
+        <div class="batch-actions">
+          <label class="switch-label" for="chk-tta-batch">
+            <input id="chk-tta-batch" type="checkbox" checked />
+            <span class="switch-track" aria-hidden="true"></span>
+            <span class="switch-text">TTA 3x</span>
+          </label>
+          <button id="btn-batch-run" class="btn btn-primary" type="button" disabled>Phân tích tất cả</button>
+        </div>
+      </div>
+
+      <div id="batch-progress" class="progress-bar-wrap hidden">
+        <div class="progress-bar-indeterminate"></div>
+      </div>
+
+      <div id="batch-kpis" class="kpi-grid hidden">
+        <div class="kpi-card">
+          <span class="kpi-label">Tổng ảnh</span>
+          <strong id="kpi-total" class="kpi-value mono">0</strong>
+        </div>
+        <div class="kpi-card kpi-recyclable">
+          <span class="kpi-label">Rác tái chế</span>
+          <strong id="kpi-recyclable" class="kpi-value mono">0</strong>
+        </div>
+        <div class="kpi-card kpi-hazardous">
+          <span class="kpi-label">Nguy hại &amp; Điện tử</span>
+          <strong id="kpi-hazardous" class="kpi-value mono">0</strong>
+        </div>
+        <div class="kpi-card kpi-organic">
+          <span class="kpi-label">Rác hữu cơ</span>
+          <strong id="kpi-organic" class="kpi-value mono">0</strong>
+        </div>
+      </div>
+
+      <div id="batch-table-wrap" class="panel table-wrap hidden">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Ảnh</th>
+              <th>Tên tệp</th>
+              <th>Vật thể dự đoán</th>
+              <th>Nhóm rác</th>
+              <th class="num-col">Độ tin cậy</th>
+              <th>Thùng rác khuyến nghị</th>
+            </tr>
+          </thead>
+          <tbody id="batch-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- VIEW 4: GUIDE & MODEL INFO -->
+    <section id="view-guide" class="view" role="tabpanel" aria-labelledby="tab-guide">
+      <div class="section-head">
+        <div>
+          <h1 class="page-title">Cẩm nang phân loại 12 nhóm rác</h1>
+          <p class="page-desc">Tra cứu nhanh quy tắc phân loại, màu thùng thu gom và thông số mô hình đang hoạt động.</p>
+        </div>
+        <span id="guide-count" class="mono count-chip">Hiển thị 12 / 12 nhóm rác</span>
+      </div>
+
+      <div class="guide-toolbar">
+        <div class="search-field">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8" />
+            <path d="m21 21-4.3-4.3" />
+          </svg>
+          <input id="guide-search" type="search" placeholder="Tìm loại rác (ví dụ: pin, nhựa, thủy tinh, hữu cơ)..." autocomplete="off" />
+        </div>
+        <div class="filter-chips" role="group" aria-label="Lọc theo nhóm rác">
+          <button class="chip is-active" data-filter="all" type="button">Tất cả</button>
+          <button class="chip" data-filter="recyclable" type="button">Tái chế</button>
+          <button class="chip" data-filter="hazardous" type="button">Nguy hại</button>
+          <button class="chip" data-filter="ewaste" type="button">Điện tử</button>
+          <button class="chip" data-filter="organic" type="button">Hữu cơ</button>
+          <button class="chip" data-filter="other" type="button">Khác</button>
+        </div>
+      </div>
+
+      <div id="guide-grid" class="guide-grid"></div>
+
+      <section class="model-spec-section">
+        <h2 class="sub-section-title">Thông tin mô hình</h2>
+        <div id="model-spec-card" class="panel spec-panel"></div>
+      </section>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
