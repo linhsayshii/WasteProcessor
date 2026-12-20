@@ -60,27 +60,30 @@ pip install -r requirements.txt
 
 ## 📥 Tải Mô Hình Đã Huấn Luyện (Pretrained Weights — GitHub Releases)
 
-Các file trọng số `.pth` được phân phối qua **GitHub Releases** ([`v2.0.0`](https://github.com/linhsayshii/WasteProcessor/releases/tag/v2.0.0)) để giữ lịch sử Git nhẹ và cho phép tải trực tiếp không giới hạn dung lượng.
+Các file trọng số `.pth` được phân phối qua **GitHub Releases** — khuyến nghị dùng bản mới nhất **[`v2.1.0` (Latest — 7 Datasets Kaggle, 100% leak-free)](https://github.com/linhsayshii/WasteProcessor/releases/tag/v2.1.0)** để giữ lịch sử Git nhẹ và tải trực tiếp không giới hạn dung lượng.
 
-Tải nhanh bản **FP16 lossless (khuyến nghị)** về thư mục gốc dự án:
+Tải nhanh bản thắng cuộc **`ConvNeXt-Small@288` FP16 lossless (khuyến nghị)** về thư mục gốc dự án:
 
 ```bash
 curl -L -o waste_classifier.pth \
-  https://github.com/linhsayshii/WasteProcessor/releases/download/v2.0.0/waste_classifier_fp16.pth
+  https://github.com/linhsayshii/WasteProcessor/releases/download/v2.1.0/waste_classifier.pth
 ```
 
-| Tệp tin | Định dạng | Kích thước | Mục đích sử dụng |
+| Tệp tin (`v2.1.0`) | Định dạng | Kích thước | Mục đích sử dụng |
 | :--- | :--- | ---: | :--- |
-| [`waste_classifier_fp16.pth`](https://github.com/linhsayshii/WasteProcessor/releases/download/v2.0.0/waste_classifier_fp16.pth) | FP16 lossless (`.pth`) | 94.45 MiB (99.04 MB) | **Khuyến nghị** chạy `python main.py` (`ai_processor.py` tự động upcast lên FP32 khi suy luận) |
-| [`waste_classifier_fp16.pth.gz`](https://github.com/linhsayshii/WasteProcessor/releases/download/v2.0.0/waste_classifier_fp16.pth.gz) | FP16 nén gzip (`.pth.gz`) | 87.44 MiB (91.69 MB) | Tải nhẹ nhất; giải nén bằng `gunzip -c waste_classifier_fp16.pth.gz > waste_classifier.pth` |
-| [`waste_classifier_fp32.pth`](https://github.com/linhsayshii/WasteProcessor/releases/download/v2.0.0/waste_classifier_fp32.pth) | FP32 đầy đủ (`.pth`) | 188.79 MiB (197.97 MB) | Dùng khi muốn warm-start fine-tune tiếp bằng `--init-weights` |
-| [`SHA256SUMS.txt`](https://github.com/linhsayshii/WasteProcessor/releases/download/v2.0.0/SHA256SUMS.txt) | Text | — | Kiểm tra toàn vẹn file bằng `shasum -a 256 -c SHA256SUMS.txt` |
+| [`waste_classifier.pth`](https://github.com/linhsayshii/WasteProcessor/releases/download/v2.1.0/waste_classifier.pth) | FP16 lossless (`.pth`) | 94.45 MiB (99.04 MB) | **Khuyến nghị (Winner)**: `ConvNeXt-Small@288`, chạy trực tiếp `python main.py` (`ai_processor.py` tự upcast lên FP32) |
+| [`waste_classifier_convnext_fp16.pth.gz`](https://github.com/linhsayshii/WasteProcessor/releases/download/v2.1.0/waste_classifier_convnext_fp16.pth.gz) | FP16 nén gzip (`.pth.gz`) | 87.44 MiB (91.69 MB) | Tải nhẹ nhất; giải nén bằng `gunzip -c waste_classifier_convnext_fp16.pth.gz > waste_classifier.pth` |
+| [`waste_classifier_swin_fp16.pth`](https://github.com/linhsayshii/WasteProcessor/releases/download/v2.1.0/waste_classifier_swin_fp16.pth) | FP16 lossless (`.pth`) | 93.27 MiB (97.80 MB) | `Swin-Small@224` — chạy thử bằng `python main.py --model waste_classifier_swin_fp16.pth` |
+| [`waste_classifier_ensemble_fp16.pth`](https://github.com/linhsayshii/WasteProcessor/releases/download/v2.1.0/waste_classifier_ensemble_fp16.pth) | Ensemble FP16 (`.pth`) | 187.73 MiB (196.84 MB) | `0.75×ConvNeXt@288 + 0.25×Swin@224` — chạy bằng `python main.py --model waste_classifier_ensemble_fp16.pth` |
+| [`benchmark_report.json`](https://github.com/linhsayshii/WasteProcessor/releases/download/v2.1.0/benchmark_report.json) | JSON | 5.9 KB | Báo cáo chi tiết per-class F1 & lịch sử huấn luyện |
+| [`confusion_matrix.png`](https://github.com/linhsayshii/WasteProcessor/releases/download/v2.1.0/confusion_matrix.png) | PNG | 148.3 KB | Ma trận nhầm lẫn trên tập test 7-dataset |
+| [`SHA256SUMS.txt`](https://github.com/linhsayshii/WasteProcessor/releases/download/v2.1.0/SHA256SUMS.txt) | Text | — | Kiểm tra toàn vẹn file bằng `shasum -a 256 -c SHA256SUMS.txt` |
 
-**Thông số checkpoint `v2.0.0` (`convnext_small.fb_in22k_ft_in1k`, `224×224`, 12 lớp):**
-- **Val**: Accuracy `96.09%` / Macro F1 `94.81%`
-- **Test**: Accuracy `96.12%` / Macro F1 `95.34%`
-- **Test (TTA 3×)**: Accuracy `96.18%` / Macro F1 `95.36%`
-- Các trọng số huấn luyện từ đầu trên 7 dataset Kaggle (`ConvNeXt-Small@288`, `Swin-Small@224`, `Ensemble FP16`) được lưu tại [Kaggle Notebooks Output](https://www.kaggle.com/code/vitlinhhong/wasteprocessor-v2-ensemble/output).
+**Kết quả benchmark `v2.1.0` (7 datasets Kaggle, `49,392` ảnh lọc trùng SHA-256 → `train=31,959 / val=3,706 / test=3,706`, 100% leak-free):**
+- **`ConvNeXt-Small@288` (Winner)**: Val `92.39%` / Test Acc **`92.77%`** / Macro F1 **`92.19%`**
+- **`Swin-Small@224`**: Val `91.42%` / Test Acc `92.01%` / Macro F1 `91.36%`
+- **`Ensemble (0.75 / 0.25)`**: Val `92.36%` / Test Acc `92.72%` / Macro F1 `92.10%`
+- Bản baseline 3-dataset trước đó: Release [`v2.0.0`](https://github.com/linhsayshii/WasteProcessor/releases/tag/v2.0.0) (`ConvNeXt-Small@224` FP16 + FP32, Test TTA `96.18%` trên 3 dataset) · Nguồn gốc output Kaggle: [Kaggle Notebooks Output](https://www.kaggle.com/code/vitlinhhong/wasteprocessor-v2-ensemble/output).
 
 ---
 
