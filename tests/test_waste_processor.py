@@ -357,6 +357,16 @@ def test_colab_notebook_valid_nbformat_and_syntax():
     assert r4_path.exists()
     ast.parse(r4_path.read_text(encoding="utf-8"), filename="colab_r4_swin_ensemble.py")
 
+    kaggle_py = ROOT / "scripts" / "kaggle_train_ensemble.py"
+    assert kaggle_py.exists()
+    ast.parse(kaggle_py.read_text(encoding="utf-8"), filename="kaggle_train_ensemble.py")
+
+    kaggle_nb_path = ROOT / "notebooks" / "train_waste_kaggle.ipynb"
+    assert kaggle_nb_path.exists()
+    knb = json.loads(kaggle_nb_path.read_text(encoding="utf-8"))
+    assert knb["nbformat"] == 4
+    assert knb["metadata"]["kaggle"]["isGpuEnabled"] is True
+
 
 def test_fp16_and_ensemble_checkpoint_loading(tmp_path: Path):
     import timm

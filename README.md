@@ -60,14 +60,21 @@ pip install -r requirements.txt
 
 ## 🚀 Hướng Dẫn Sử Dụng
 
-### Cách 1 (Khuyến nghị): Huấn luyện trên GPU Google Colab
+### Cách 1 (Khuyến nghị): Huấn luyện trên GPU Kaggle Notebooks
+Miễn phí **30 giờ GPU/tuần**, chạy nền bằng **Save & Run All (Commit)** và **lưu vĩnh viễn file `.pth` vào tab Output** (không bị mất khi hết phiên).
+
+1. Mở [Kaggle Code](https://www.kaggle.com/code) và đăng nhập.
+2. Tạo notebook mới → **File → Import Notebook** → chọn [train_waste_kaggle.ipynb](notebooks/train_waste_kaggle.ipynb).
+3. Ở thanh **Settings** bên phải: chọn **Accelerator: GPU T4 x2 (hoặc P100)** và bật **Internet: On**.
+4. Nhấn **Save Version → Save & Run All (Commit)**. Sau khi hoàn tất, tải `waste_classifier.pth` (bản thắng cuộc giữa ConvNeXt-Small@288, Swin-Small@224 và **Ensemble**) từ tab **Output**, đặt vào thư mục gốc dự án rồi chạy `python main.py`.
+
+### Cách 2: Huấn luyện trên GPU Google Colab
 1. Mở [Google Colab](https://colab.research.google.com/) và đăng nhập tài khoản Google.
 2. Upload file `notebooks/train_waste_colab.ipynb`.
 3. Vào **Runtime → Change runtime type → T4 GPU → Save**.
-4. Nhấn **Runtime → Run all** (notebook tự động tải dữ liệu, huấn luyện `ConvNeXt-Small`, vẽ biểu đồ đánh giá và tải về file `waste_classifier.pth`).
-5. Chép `waste_classifier.pth` vào thư mục gốc dự án rồi chạy `python main.py`.
+4. **Khuyến nghị**: Đặt `MOUNT_DRIVE = True` ở Cell 1 để tự động sao lưu `waste_classifier.pth` sang Google Drive trước khi nhấn **Runtime → Run all**.
 
-### Cách 2: Chuẩn bị dữ liệu & huấn luyện trên máy local
+### Cách 3: Chuẩn bị dữ liệu & huấn luyện trên máy local
 
 ```bash
 # 1. Tải & chuẩn hóa dataset đa nguồn (7 bộ dữ liệu Kaggle công khai)
@@ -110,8 +117,13 @@ WasteProcessor/
 │   ├── styles.css                 # Hệ thống màu Botanical Light & Dark Tech Slate, responsive
 │   └── app.js                     # Logic drag-drop, clipboard paste, camera EMA, lọc cẩm nang, xuất CSV
 ├── scripts/
-│   └── colab_train_standalone.py  # Script huấn luyện tự chứa chạy trực tiếp trong 1 cell Colab
+│   ├── colab_train_standalone.py  # Script huấn luyện tự chứa chạy trực tiếp trong 1 cell Colab
+│   ├── colab_train_r2.py          # Script Round 2 (7 dataset + 288x288 warm-start)
+│   ├── colab_r3_cooldown.py       # Script Round 3 cooldown & benchmark R1/R2/R3 + FP16
+│   ├── colab_r4_swin_ensemble.py  # Script Round 4 Swin-Small & Ensemble blending
+│   └── kaggle_train_ensemble.py   # Script Kaggle Notebooks end-to-end (ConvNeXt + Swin Ensemble)
 ├── notebooks/
+│   ├── train_waste_kaggle.ipynb   # Notebook tự chứa huấn luyện GPU trên Kaggle Notebooks
 │   └── train_waste_colab.ipynb    # Notebook tự chứa huấn luyện trên GPU T4 Google Colab
 ├── dataset/
 │   └── link.txt                   # Link các bộ dữ liệu gốc (Kaggle & Hugging Face)
