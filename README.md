@@ -9,9 +9,9 @@
 - **🧠 Độ chính xác cao với `ConvNeXt-Small` (`timm`, pretrained ImageNet-22k)**:
   - Huấn luyện **2 giai đoạn (2-stage)**: Warmup đóng băng backbone → Fine-tune toàn bộ mạng với **Differential Learning Rate** + `CosineAnnealingLR`.
   - Chống overfitting & mất cân bằng lớp: `WeightedRandomSampler`, `TrivialAugmentWide`, `MixUp / CutMix`, `Label Smoothing`, `RandomErasing`, `ModelEmaV2` (EMA) và **AMP FP16** trên CUDA.
-  - Suy luận **TTA 3 góc nhìn** (gốc, lật ngang, crop chặt 88%) và tương thích ngược với checkpoint ResNet50 / ResNet18 cũ.
+  - Suy luận **TTA 3 góc nhìn** (gốc, lật ngang, crop chặt 95%), tự động upcast trọng số **FP16/BF16**, hỗ trợ **Ensemble đa mô hình (`ConvNeXt-Small + Swin-Small`)** và tương thích ngược với checkpoint ResNet50 / ResNet18 cũ.
 - **📦 Pipeline dữ liệu đa nguồn (`prepare_dataset.py`)**:
-  - Tự động tải, hợp nhất 3 dataset công khai (`custom9`, `garbage12`, `realwaste`, kèm fallback Hugging Face `omasteam/waste-garbage-management-dataset`).
+  - Tự động tải, hợp nhất 7 dataset Kaggle công khai (`custom9`, `garbage12`, `realwaste`, `household30`, `ewaste10`, `garbage_v2`, `trashnet`, kèm fallback Hugging Face `omasteam/waste-garbage-management-dataset`).
   - Lọc trùng lặp bằng **SHA-256** (chống rò rỉ train/val/test), bỏ qua ảnh hỏng, chuẩn hóa EXIF → RGB JPEG, chia stratified `train/val/test`.
 - **🖥️ Giao diện Web FastAPI + HTML/CSS/JS thiết kế riêng (`main.py`, `web/`)**:
   - Phong cách **Botanical Sorting Studio** (sáng, mặc định) kèm nút chuyển sang **Dark Tech Slate** (tối), tối ưu độ tương phản WCAG AA+, dùng bộ icon SVG đơn sắc và font `Plus Jakarta Sans` + `JetBrains Mono` (`tabular-nums`).
@@ -19,8 +19,8 @@
   2. **Quét camera**: Quét webcam trực tiếp bằng `getUserMedia`, làm mượt xác suất **EMA theo thời gian**, tự tạm dừng khi chuyển tab và **nhật ký phiên quét**.
   3. **Hàng loạt**: Phân loại nhiều ảnh cùng lúc, hiển thị 4 thẻ KPI tổng hợp, ảnh thu nhỏ, bảng chi tiết và nút **Xuất CSV**.
   4. **Cẩm nang**: Tìm kiếm tức thời, lọc theo nhóm rác, lưới 12 loại rác và bảng thông số mô hình đang chạy.
-- **🚀 Sẵn sàng huấn luyện trên GPU Google Colab**:
-  - Notebook tự chứa hoàn toàn tại [notebooks/train_waste_colab.ipynb](notebooks/train_waste_colab.ipynb) — chỉ cần upload lên Colab, chọn **T4 GPU** và chạy **Run all**.
+- **🚀 Sẵn sàng huấn luyện trên GPU đám mây (Kaggle & Google Colab)**:
+  - Notebook tự chứa hoàn toàn cho **Kaggle Notebooks** tại [notebooks/train_waste_kaggle.ipynb](notebooks/train_waste_kaggle.ipynb) và **Google Colab** tại [notebooks/train_waste_colab.ipynb](notebooks/train_waste_colab.ipynb) — chỉ cần import notebook, bật GPU và chạy **Run all**.
 
 ---
 
@@ -58,6 +58,32 @@ pip install -r requirements.txt
 
 ---
 
+## 📥 Tải Mô Hình Đã Huấn Luyện (Pretrained Weights — GitHub Releases)
+
+Các file trọng số `.pth` được phân phối qua **GitHub Releases** ([`v2.0.0`](https://github.com/linhsayshii/WasteProcessor/releases/tag/v2.0.0)) để giữ lịch sử Git nhẹ và cho phép tải trực tiếp không giới hạn dung lượng.
+
+Tải nhanh bản **FP16 lossless (khuyến nghị)** về thư mục gốc dự án:
+
+```bash
+curl -L -o waste_classifier.pth \
+  https://github.com/linhsayshii/WasteProcessor/releases/download/v2.0.0/waste_classifier_fp16.pth
+```
+
+| Tệp tin | Định dạng | Kích thước | Mục đích sử dụng |
+| :--- | :--- | ---: | :--- |
+| [`waste_classifier_fp16.pth`](https://github.com/linhsayshii/WasteProcessor/releases/download/v2.0.0/waste_classifier_fp16.pth) | FP16 lossless (`.pth`) | 94.45 MiB (99.04 MB) | **Khuyến nghị** chạy `python main.py` (`ai_processor.py` tự động upcast lên FP32 khi suy luận) |
+| [`waste_classifier_fp16.pth.gz`](https://github.com/linhsayshii/WasteProcessor/releases/download/v2.0.0/waste_classifier_fp16.pth.gz) | FP16 nén gzip (`.pth.gz`) | 87.44 MiB (91.69 MB) | Tải nhẹ nhất; giải nén bằng `gunzip -c waste_classifier_fp16.pth.gz > waste_classifier.pth` |
+| [`waste_classifier_fp32.pth`](https://github.com/linhsayshii/WasteProcessor/releases/download/v2.0.0/waste_classifier_fp32.pth) | FP32 đầy đủ (`.pth`) | 188.79 MiB (197.97 MB) | Dùng khi muốn warm-start fine-tune tiếp bằng `--init-weights` |
+| [`SHA256SUMS.txt`](https://github.com/linhsayshii/WasteProcessor/releases/download/v2.0.0/SHA256SUMS.txt) | Text | — | Kiểm tra toàn vẹn file bằng `shasum -a 256 -c SHA256SUMS.txt` |
+
+**Thông số checkpoint `v2.0.0` (`convnext_small.fb_in22k_ft_in1k`, `224×224`, 12 lớp):**
+- **Val**: Accuracy `96.09%` / Macro F1 `94.81%`
+- **Test**: Accuracy `96.12%` / Macro F1 `95.34%`
+- **Test (TTA 3×)**: Accuracy `96.18%` / Macro F1 `95.36%`
+- Các trọng số huấn luyện từ đầu trên 7 dataset Kaggle (`ConvNeXt-Small@288`, `Swin-Small@224`, `Ensemble FP16`) được lưu tại [Kaggle Notebooks Output](https://www.kaggle.com/code/vitlinhhong/wasteprocessor-v2-ensemble/output).
+
+---
+
 ## 🚀 Hướng Dẫn Sử Dụng
 
 ### Cách 1 (Khuyến nghị): Huấn luyện trên GPU Kaggle Notebooks
@@ -90,7 +116,7 @@ python train_model.py --data-dir ./dataset --init-weights waste_classifier.pth -
 python train_model.py --data-dir ./dataset --resume outputs/checkpoint_last.pth
 ```
 
-### 3. Chạy ứng dụng Web (Inference)
+### Chạy ứng dụng Web (Inference)
 
 ```bash
 python main.py --model waste_classifier.pth --port 7860
