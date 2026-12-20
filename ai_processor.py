@@ -119,7 +119,7 @@ class AIModel:
 
     def _build_transforms(self) -> None:
         resize_edge = int(round(self.img_size * 1.14))
-        tight_crop = max(16, int(round(self.img_size * 0.88)))
+        tight_crop = max(16, int(round(self.img_size * 0.95)))
         normalize = transforms.Normalize(self.mean, self.std)
 
         self.preprocess = transforms.Compose(
