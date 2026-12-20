@@ -348,3 +348,63 @@ def test_colab_notebook_valid_nbformat_and_syntax():
     r2_path = ROOT / "scripts" / "colab_train_r2.py"
     assert r2_path.exists()
     ast.parse(r2_path.read_text(encoding="utf-8"), filename="colab_train_r2.py")
+
+    r3_path = ROOT / "scripts" / "colab_r3_cooldown.py"
+    assert r3_path.exists()
+    ast.parse(r3_path.read_text(encoding="utf-8"), filename="colab_r3_cooldown.py")
+
+    r4_path = ROOT / "scripts" / "colab_r4_swin_ensemble.py"
+    assert r4_path.exists()
+    ast.parse(r4_path.read_text(encoding="utf-8"), filename="colab_r4_swin_ensemble.py")
+
+
+def test_fp16_and_ensemble_checkpoint_loading(tmp_path: Path):
+    import timm
+
+    classes = ["battery waste", "general trash", "plastic waste"]
+    m1 = timm.create_model("resnet18", pretrained=False, num_classes=len(classes))
+    m2 = timm.create_model("resnet18", pretrained=False, num_classes=len(classes))
+
+    fp16_state1 = {k: v.half() if v.is_floating_point() else v for k, v in m1.state_dict().items()}
+    fp16_state2 = {k: v.half() if v.is_floating_point() else v for k, v in m2.state_dict().items()}
+
+    # 1. Single FP16 checkpoint
+    single_path = tmp_path / "single_fp16.pth"
+    torch.save(
+        {
+            "backend": "timm",
+            "arch": "resnet18",
+            "img_size": 64,
+            "class_names": classes,
+            "model_state": fp16_state1,
+        },
+        single_path,
+    )
+    bot_single = AIModel(str(single_path))
+    assert bot_single.loaded is True
+    assert bot_single.metadata["is_ensemble"] is False
+    lbl, conf = bot_single.predict(Image.new("RGB", (80, 80), (20, 120, 60)), use_tta=True)
+    assert lbl in classes and 0.0 <= conf <= 1.0
+
+    # 2. 2-member FP16 ensemble checkpoint
+    ens_path = tmp_path / "ensemble_fp16.pth"
+    torch.save(
+        {
+            "backend": "timm_ensemble",
+            "arch": "ensemble(resnet18@64 + resnet18@80)",
+            "class_names": classes,
+            "members": [
+                {"arch": "resnet18", "img_size": 64, "weight": 0.6, "model_state": fp16_state1},
+                {"arch": "resnet18", "img_size": 80, "weight": 0.4, "model_state": fp16_state2},
+            ],
+        },
+        ens_path,
+    )
+    bot_ens = AIModel(str(ens_path))
+    assert bot_ens.loaded is True
+    assert bot_ens.metadata["is_ensemble"] is True
+    assert bot_ens.metadata["num_members"] == 2
+    for tta in (False, True):
+        top_k = bot_ens.predict_top_k(Image.new("RGBA", (90, 90), (100, 40, 180, 220)), k=3, use_tta=tta)
+        assert len(top_k) == 3
+        assert top_k[0][0] in classes
